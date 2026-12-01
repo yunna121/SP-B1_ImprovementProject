@@ -10,7 +10,7 @@ import { Icon } from './ui';
 import Login from './pages/Login';
 import Projects from './pages/Projects';
 import ProjectView from './pages/ProjectView';
-import ProposalForm from './pages/ProposalForm';
+import ProposalEntry from './pages/ProposalEntry';
 import FlowPage from './pages/FlowPage';
 
 function useHashRoute() {
@@ -52,6 +52,8 @@ function Portal({ account }) {
   const [error, setError] = useState(null);
   const [toast, setToast] = useState(null);
   const [menu, setMenu] = useState(null); // 'account' | 'bell'
+  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'light');
+  const toggleTheme = () => { const t = theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('b1-theme', t); setTheme(t); };
   const route = useHashRoute();
 
   const reload = useCallback(async () => {
@@ -79,7 +81,7 @@ function Portal({ account }) {
   const page = {
     list: <Projects {...ctx} />,
     tasks: <Projects {...ctx} onlyTasks />,
-    new: me.role === 'Initiator' ? <ProposalForm key={route.id || 'new'} {...ctx} editId={route.id} /> : <Projects {...ctx} />,
+    new: me.role === 'Initiator' ? <ProposalEntry key={route.id || 'new'} {...ctx} editId={route.id} /> : <Projects {...ctx} />,
     p: <ProjectView {...ctx} id={route.id} />,
     flow: <FlowPage />,
   }[route.page] || <Projects {...ctx} />;
@@ -120,6 +122,11 @@ function Portal({ account }) {
             </label>
           )}
           <div style={{ flex: 1 }} />
+          <button className="bell theme-toggle" onClick={toggleTheme} title={theme === 'dark' ? 'Switch to light mode' : 'Switch to night mode'} aria-label="Toggle light / night mode">
+            {theme === 'dark'
+              ? <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></svg>
+              : <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></svg>}
+          </button>
           <button className="bell" onClick={() => setMenu(menu === 'bell' ? null : 'bell')} title="Notifications">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M10.27 21a2 2 0 0 0 3.46 0" /><path d="M3.26 15.33A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.67C19.41 13.96 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.41 5.96-2.74 7.33" /></svg>
             {!!unread && <span className="bell-n">{unread}</span>}

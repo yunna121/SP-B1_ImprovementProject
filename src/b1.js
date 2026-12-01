@@ -11,7 +11,8 @@ export const COMPANIES = {
 export const PLANTS = { BOPP: 'B', CFP: 'F', Concentrates: 'C', IBS: 'G', 'AmTopp South Carolina': 'S', PVC: 'V', XF: 'X', Profile: 'W', 'AmTopp Arizona': 'Z' };
 export const plantCodeOf = (f) => (f.Plant === 'Other' ? String(f.PlantCode || '').toUpperCase().slice(0, 1) || '?' : PLANTS[f.Plant] || '?');
 export const plantNameOf = (f) => (f.Plant === 'Other' ? f.PlantOther || 'Other' : f.Plant);
-export const TYPES = { Mechanical: 'M', Electrical: 'E', Safety: 'S', Quality: 'Q' };
+// Attachment 5 · characters 6–8: each plant decides; the document's example is a type letter + two digits
+export const TYPES = { Mechanical: 'M', Electrical: 'E' };
 export const ACCTS = [
   { code: '134000', label: '134000 · Machinery & Equipment' },
   { code: '133000', label: '133000 · Building' },

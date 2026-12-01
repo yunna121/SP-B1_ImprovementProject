@@ -3,6 +3,7 @@
 //   → GM / VP → Division Office (≤ $1M) → Dr. Young (> $1M) → Approved: ready for purchase / contract
 import { LISTS, createItem, updateItem } from './graph';
 import { fmt, num } from './b1';
+import { mocFlags, parseMoc } from './moc';
 
 export const LIMIT = 1000000;
 export const STEP = { DRAFT: 0, PM_REVIEW: 1, MOC: 2, PM_RELEASE: 3, GMVP: 4, DIVISION: 5, PRESIDENT: 6, APPROVED: 7 };
@@ -32,7 +33,7 @@ export function actionsFor(p, me) {
   if (me.role === 'PlantManager' && plantOk && s === STEP.PM_REVIEW) return [{ kind: 'approve', label: 'Approve → send to Safety & Environmental' }, { kind: 'return', label: 'Return to initiator' }];
   if (me.role === 'PlantManager' && plantOk && s === STEP.PM_RELEASE) return [{ kind: 'approve', label: 'Release → GM / VP' }, { kind: 'return', label: 'Return to initiator' }];
   if ((me.role === 'Safety' && s === STEP.MOC && !released(p.SafetyStatus)) || (me.role === 'Environmental' && s === STEP.MOC && !released(p.EnvStatus)))
-    return [{ kind: 'release', label: 'Release' }, { kind: 'conditions', label: 'Release with conditions' }, { kind: 'return', label: 'Return to initiator' }];
+    return [{ kind: 'release', label: 'Release to Plant Manager' }, { kind: 'return', label: 'Return to initiator' }];
   const map = { GMVP: STEP.GMVP, Division: STEP.DIVISION, President: STEP.PRESIDENT };
   if (map[me.role] === s) return [{ kind: 'approve', label: s === STEP.DIVISION && !overLimit(p) ? 'Approve (final)' : 'Approve' }, { kind: 'return', label: 'Return to initiator' }];
   return [];
@@ -46,14 +47,12 @@ async function notify(p, { role = '', plant = '', email = '' }, Title, kind = 'a
   await createItem(LISTS.notifications, { Title, ToRole: role, Plant: plant, ToEmail: email, ProjectItemId: Number(p.itemId), ProjectNo: p.ProjectNo, Kind: kind, IsRead: false });
 }
 const label = (p) => `${p.ProjectNo} · ${p.Title} (${p.Plant}, ${fmt(p.Budget)})`;
+const flagNote = (p, team) => { const n = mocFlags(parseMoc(p), team).length; return n ? ` — ${n} ${team.toLowerCase()} item${n > 1 ? 's' : ''} flagged by the initiator` : ''; };
 
 export async function submit(p, me) {
   await updateItem(LISTS.projects, p.itemId, { Step: STEP.PM_REVIEW, SubmittedOn: p.SubmittedOn || now(), WaitingSince: now(), ReturnReason: '', SafetyStatus: '', EnvStatus: '' });
   await log({ ...p, Step: 0 }, me, p.ReturnReason ? 'Resubmitted' : 'Submitted');
   await notify(p, { role: 'PlantManager', plant: p.Plant }, `New B-1 to review: ${label(p)}`);
-  // MOC: Safety & Environmental hear about every new project the moment it is submitted
-  await notify(p, { role: 'Safety' }, `Heads-up — new project submitted: ${label(p)}. Your review opens after Plant Manager approval.`, 'info');
-  await notify(p, { role: 'Environmental' }, `Heads-up — new project submitted: ${label(p)}. Your review opens after Plant Manager approval.`, 'info');
 }
 
 export async function approve(p, me, comment) {
@@ -66,17 +65,14 @@ export async function approve(p, me, comment) {
   await updateItem(LISTS.projects, p.itemId, { Step: next, WaitingSince: now(), ...extra });
   await log(p, me, s === STEP.PM_RELEASE ? 'Released to GM / VP' : 'Approved', comment);
   if (next === STEP.MOC) {
-    await notify(p, { role: 'Safety' }, `MOC safety review requested: ${label(p)}`);
-    await notify(p, { role: 'Environmental' }, `MOC environmental review requested: ${label(p)}`);
+    await notify(p, { role: 'Safety' }, `MOC safety review requested: ${label(p)}${flagNote(p, 'Safety')}`);
+    await notify(p, { role: 'Environmental' }, `MOC environmental review requested: ${label(p)}${flagNote(p, 'Environmental')}`);
   }
   if (next === STEP.GMVP) await notify(p, { role: 'GMVP' }, `B-1 awaiting your approval: ${label(p)}`);
   if (next === STEP.DIVISION) await notify(p, { role: 'Division' }, `B-1 awaiting Division Office approval: ${label(p)}`);
   if (next === STEP.PRESIDENT) await notify(p, { role: 'President' }, `B-1 over $1,000,000 awaiting your approval: ${label(p)}`);
   if (next === STEP.APPROVED) {
     await notify(p, { email: p.OriginatorEmail }, `Approved — ready for purchase / contract: ${label(p)}`, 'info');
-    await notify(p, { role: 'PlantManager', plant: p.Plant }, `Approved — ready for purchase / contract: ${label(p)}`, 'info');
-    await notify(p, { role: 'Safety' }, `Approved, moving to purchase / construction: ${label(p)}`, 'info');
-    await notify(p, { role: 'Environmental' }, `Approved, moving to purchase / construction: ${label(p)}`, 'info');
   }
 }
 
@@ -92,7 +88,6 @@ export async function release(p, me, comment, withConditions) {
   await updateItem(LISTS.projects, p.itemId, { ...fields, ...(done ? { Step: STEP.PM_RELEASE, WaitingSince: now() } : {}) });
   await log(p, me, withConditions ? 'Released with conditions' : 'Released', comment);
   if (done) await notify(p, { role: 'PlantManager', plant: p.Plant }, `Safety & Environmental released — please release to GM / VP: ${label(p)}`);
-  if (withConditions) await notify(p, { email: p.OriginatorEmail }, `${me.name} released with conditions: ${comment}`, 'info');
 }
 
 export async function returnToInitiator(p, me, reason) {

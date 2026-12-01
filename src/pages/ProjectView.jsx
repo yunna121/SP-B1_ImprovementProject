@@ -6,15 +6,20 @@ import { actionsFor, overLimit, statusOf, STEP } from '../workflow';
 import { ROLES } from '../personas';
 import Flow from '../components/Flow';
 import ActionDialog from '../components/ActionDialog';
-import { B1Sheet, B2Sheet, sheetView } from './ProposalForm';
+import { B1Sheet, B2Sheet, MocSheet, sheetView } from './ProposalForm';
+import { mocFlags, mocSummary, parseMoc } from '../moc';
 
-function Review({ title, status, by, at, comment }) {
-  const label = { Pending: 'Review in progress', Released: 'Released', Conditions: 'Released with conditions' }[status] || 'Not started';
+function Review({ title, status, by, at, comment, flags = [], moc = {} }) {
+  const label = { Pending: 'Review in progress', Released: 'Released', Conditions: 'Released' }[status] || 'Not started';
   return (
     <div className={`review ${status === 'Pending' ? 'wait' : status ? 'ok' : ''}`}>
       <div className="row gap-8" style={{ justifyContent: 'space-between' }}><span className="h-name" style={{ fontSize: 15 }}>{title}</span><span className={`tag ${status === 'Pending' ? 'tag-accent' : status ? 'tag-neutral' : 'tag-neutral'}`}>{label}</span></div>
       {by && <div className="row-meta">{by} · {fmtDate(at)}</div>}
       {comment && <div style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{comment}</div>}
+      <div className="review-flags">
+        <span className="label-caps">Initiator flagged {flags.length} item{flags.length === 1 ? '' : 's'}</span>
+        {flags.map((q) => <div key={q.id} className="review-flag"><span className="tag tag-outline">{moc[q.id].a}</span><span><b>{q.q}</b>{moc[q.id].d ? <><br />{moc[q.id].d}</> : null}</span></div>)}
+      </div>
     </div>
   );
 }
@@ -37,7 +42,8 @@ export default function ProjectView({ me, projects, approvals, id, loading, relo
   const st = statusOf(p);
   const acts = actionsFor(p, me);
   const hist = approvals.filter((a) => String(a.ProjectItemId) === String(p.itemId)).sort((a, b) => String(b.Created).localeCompare(String(a.Created)));
-  const showMoc = p.Step >= STEP.MOC || p.SafetyStatus || p.EnvStatus;
+  const moc = parseMoc(p);
+  const showMoc = true;
 
   return (
     <div className="page xwide">
@@ -78,18 +84,20 @@ export default function ProjectView({ me, projects, approvals, id, loading, relo
             <section className="col gap-8 noprint">
               <h3 style={{ fontSize: 18, margin: 0 }}>Management of Change review</h3>
               <div className="review-grid">
-                <Review title="Safety Team" status={p.SafetyStatus} by={p.SafetyBy} at={p.SafetyAt} comment={p.SafetyComment} />
-                <Review title="Environmental Team" status={p.EnvStatus} by={p.EnvBy} at={p.EnvAt} comment={p.EnvComment} />
+                <Review title="Safety Team" status={p.SafetyStatus} by={p.SafetyBy} at={p.SafetyAt} comment={p.SafetyComment} flags={mocFlags(moc, 'Safety')} moc={moc} />
+                <Review title="Environmental Team" status={p.EnvStatus} by={p.EnvBy} at={p.EnvAt} comment={p.EnvComment} flags={mocFlags(moc, 'Environmental')} moc={moc} />
               </div>
             </section>
           )}
           <div className="tabs noprint">
             <button className={tab === 'b1' ? 'on' : ''} onClick={() => setTab('b1')}>B-1 · Improvement Proposal</button>
             <button className={tab === 'b2' ? 'on' : ''} onClick={() => setTab('b2')}>B-2 · Cost Estimation <span className="tnum muted">({fmt(v.totals.b2)})</span></button>
+            <button className={tab === 'moc' ? 'on' : ''} onClick={() => setTab('moc')}>MOC screening <span className="muted">({mocFlags(moc).length} flagged)</span></button>
             <button className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>History ({hist.length})</button>
           </div>
           <div className={`sheet-wrap ${tab === 'b1' ? '' : 'screen-hide'}`}><B1Sheet {...v} readOnly /></div>
           <div className={`sheet-wrap ${tab === 'b2' ? '' : 'screen-hide'}`}><B2Sheet {...v} readOnly /></div>
+          <div className={`sheet-wrap ${tab === 'moc' ? '' : 'screen-hide'}`}><MocSheet f={v.f} projectNo={p.ProjectNo} moc={moc} /></div>
           {tab === 'log' && (
             <div className="table-wrap noprint"><table className="table">
               <thead><tr><th>Date</th><th>Who</th><th>Action</th><th>Comment</th></tr></thead>

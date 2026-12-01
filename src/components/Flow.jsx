@@ -1,6 +1,6 @@
 import { Icon } from '../ui';
 import { fmtDate } from '../b1';
-import { LIMIT, STEP, overLimit } from '../workflow';
+import { STEP, overLimit } from '../workflow';
 
 const released = (s) => s === 'Released' || s === 'Conditions';
 
@@ -43,29 +43,29 @@ export default function Flow({ p, approvals = [] }) {
 
   return (
     <div className="flow">
-      <Node role="Initiator" action="Creates the B-1 & B-2 and attaches the recommendation report" state={st0}
+      <Node role="Initiator" action="Enters the B-1 and associated forms" state={st0}
         detail={p ? (s === 0 ? (p.ReturnReason ? 'Returned — revise and resubmit' : 'Draft') : signed((a) => a.Action === 'Submitted' || a.Action === 'Resubmitted')) : null} />
-      <Arrow label="Notifies Plant Manager · heads-up to Safety & Environmental" />
+      <Arrow />
       <Node role="Plant Manager" action="Reviews the proposal" state={st1} detail={det(st1, (a) => a.Role === 'PlantManager' && a.Step === 1)} />
-      <Arrow label="MOC review requested" />
+      <Arrow label="Safety & Environmental notified to review" />
       <div className="fsplit">
-        <Node role="Safety Team" action="MOC safety review — release, release with conditions, or return" state={stS}
-          detail={stS === 'done' ? `${p.SafetyStatus === 'Conditions' ? 'With conditions · ' : ''}${p.SafetyBy || ''} · ${fmtDate(p.SafetyAt)}` : stS === 'cur' ? waiting : null} tag="MOC" />
-        <Node role="Environmental Team" action="MOC environmental review — release, release with conditions, or return" state={stE}
-          detail={stE === 'done' ? `${p.EnvStatus === 'Conditions' ? 'With conditions · ' : ''}${p.EnvBy || ''} · ${fmtDate(p.EnvAt)}` : stE === 'cur' ? waiting : null} tag="MOC" />
+        <Node role="Safety Team" action="Reviews · releases back to Plant Manager" state={stS}
+          detail={stS === 'done' ? `${p.SafetyBy || ''} · ${fmtDate(p.SafetyAt)}` : stS === 'cur' ? waiting : null} tag="MOC" />
+        <Node role="Environmental Team" action="Reviews · releases back to Plant Manager" state={stE}
+          detail={stE === 'done' ? `${p.EnvBy || ''} · ${fmtDate(p.EnvAt)}` : stE === 'cur' ? waiting : null} tag="MOC" />
       </div>
-      <Arrow label="Both released → back to Plant Manager" />
-      <Node role="Plant Manager" action="Releases to GM / VP" state={st3} detail={det(st3, (a) => a.Role === 'PlantManager' && a.Step === 3)} />
+      <Arrow label="Released back to Plant Manager" />
+      <Node role="Plant Manager" action="Sends to GM / VP" state={st3} detail={det(st3, (a) => a.Role === 'PlantManager' && a.Step === 3)} />
       <Arrow />
       <Node role="GM / VP" action="Approves" state={st4} detail={det(st4, (a) => a.Role === 'GMVP')} />
       <Arrow />
-      <Node role="Division Office" action={`Approves — final approval up to ${'$' + (LIMIT / 1e6).toFixed(0)} Million`} state={st5} detail={det(st5, (a) => a.Role === 'Division')} />
+      <Node role="Division Office" action="Approves up to $1 Million" state={st5} detail={det(st5, (a) => a.Role === 'Division')} />
       <Arrow label="Over $1,000,000?" />
-      <Node role="Dr. Young" action="Approves projects over $1 Million" state={st6} tag="> $1M"
+      <Node role="Dr. Young" action="Approves anything over $1 Million" state={st6} tag="> $1M"
         detail={st6 === 'skip' ? 'Not required — $1M or less' : det(st6, (a) => a.Role === 'President')} />
       <Arrow />
-      <Node role="Approved" action="Ready for equipment purchase or contract award" state={st7} detail={st7 === 'done' ? fmtDate(p.ApprovedOn) : null} />
-      <div className="freturn"><Icon name="back" size={13} /><span>Any reviewer can <b>return</b> the B-1 to the Initiator with comments. On resubmission the route starts again at the Plant Manager.</span></div>
+      <Node role="Approved" action="Ready to move forward with the purchase of equipment or the assignment of a contract" state={st7} detail={st7 === 'done' ? fmtDate(p.ApprovedOn) : null} />
+      
     </div>
   );
 }

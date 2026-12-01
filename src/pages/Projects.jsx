@@ -3,11 +3,13 @@ import { Icon, PageHead, Seg } from '../ui';
 import { fmt, fmtDate, parseLines } from '../b1';
 import { needsMe, overLimit, statusOf, STEP } from '../workflow';
 import { costTotals, fromItem } from './ProposalForm';
+import { mocFlags, parseMoc } from '../moc';
 
-const Mark = ({ s, label }) => {
-  if (!s) return <span className="mk muted">{label} —</span>;
+const Mark = ({ s, label, n }) => {
+  const c = n ? <span className="mk-n" title={`${n} flagged by initiator`}>{n}</span> : null;
+  if (!s) return <span className="mk muted">{label}{c}</span>;
   const ok = s === 'Released' || s === 'Conditions';
-  return <span className={`mk ${ok ? 'ok' : 'wait'}`} title={s}>{ok ? <Icon name="check" size={11} /> : <span className="mk-dot" />}{label}{s === 'Conditions' ? '*' : ''}</span>;
+  return <span className={`mk ${ok ? 'ok' : 'wait'}`} title={s}>{ok ? <Icon name="check" size={11} /> : <span className="mk-dot" />}{label}{s === 'Conditions' ? '*' : ''}{c}</span>;
 };
 
 export default function Projects({ me, projects, onlyTasks }) {
@@ -63,7 +65,7 @@ export default function Projects({ me, projects, onlyTasks }) {
                   <td>{p.Plant}</td>
                   <td className="num">{fmt(t.grand)}</td>
                   <td><div style={{ fontSize: 13 }}>{st.label}</div>{st.waiting && <div className="row-meta">Waiting on {st.waiting}</div>}</td>
-                  <td><div className="row gap-6"><Mark s={p.SafetyStatus} label="Safety" /><Mark s={p.EnvStatus} label="Env." /></div></td>
+                  <td><div className="row gap-6"><Mark s={p.SafetyStatus} label="Safety" n={mocFlags(parseMoc(p), 'Safety').length} /><Mark s={p.EnvStatus} label="Env." n={mocFlags(parseMoc(p), 'Environmental').length} /></div></td>
                   <td className="tnum" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{fmtDate(p.Modified)}</td>
                 </tr>
               );
@@ -72,7 +74,7 @@ export default function Projects({ me, projects, onlyTasks }) {
           </tbody>
         </table>
       </div>
-      {!onlyTasks && <p className="muted" style={{ fontSize: 12, margin: 0 }}>* released with conditions. {me.plant ? `You see ${me.plant} projects only.` : 'You see projects from every plant.'}</p>}
+      {!onlyTasks && <p className="muted" style={{ fontSize: 12, margin: 0 }}>Number next to Safety / Env. = items flagged in the MOC screening. {me.plant ? `You see ${me.plant} projects only.` : 'You see projects from every plant.'}</p>}
     </div>
   );
 }

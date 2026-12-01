@@ -1,8 +1,6 @@
-import { useState } from 'react';
 import { Icon } from '../ui';
 import { ACCTS, COMPANIES, PLANTS, TYPES, depLife, fmt, fmtDate, lineTotal, nextProjectNo, num, parseLines, payback, plantCodeOf, plantNameOf, projectNoParts } from '../b1';
-import { LISTS, createItem, updateItem, uploadFile } from '../graph';
-import { submit as submitToRoute } from '../workflow';
+import { MOC_QUESTIONS, mocSummary } from '../moc';
 
 // ---------- form model (mirrors the paper B-1 / B-2) ----------
 const today = () => new Date().toISOString().slice(0, 10);
@@ -15,8 +13,8 @@ export const EMPTY = {
   OverheadCost: '', OtherCostMaterial: '', OtherCostLabor: '', OtherCostOverhead: '',
   Classification: '', AccountCode: '134000', TargetDate: '', ExecutingDept: '', ExecCostCenter: '', Remark: '', B2Subject: '',
 };
-const NUMERIC = ['EquipResidualValue', 'EquipYearsInService', 'EquipNewLife', 'OperatingCostYearly', 'QtyIncrease', 'OffGradeFrom', 'OffGradeTo', 'CostSavingsMonthly', 'OverheadCost', 'OtherCostMaterial', 'OtherCostLabor', 'OtherCostOverhead'];
-const DATES = ['FormDate', 'ApprovalRequiredBy', 'OperationsPICDate', 'TargetDate'];
+export const NUMERIC = ['EquipResidualValue', 'EquipYearsInService', 'EquipNewLife', 'OperatingCostYearly', 'QtyIncrease', 'OffGradeFrom', 'OffGradeTo', 'CostSavingsMonthly', 'OverheadCost', 'OtherCostMaterial', 'OtherCostLabor', 'OtherCostOverhead'];
+export const DATES = ['FormDate', 'ApprovalRequiredBy', 'OperationsPICDate', 'TargetDate'];
 export const NEW_LINE = { subNo: '', desc: '', unit: '', mat: '', lab: '', remark: '' };
 const ROWS_PER_PAGE = 12;
 
@@ -83,7 +81,7 @@ export function B1Sheet(props) {
   const { inp, area, box } = useCells(props);
   const SIG = [['Inteplast Group President', 'gp', 'Over $1M only'], ["President's Office", 'po', ''], ['Division President', 'div'], ['Affiliated Co. GM / VP / President', 'gm'], ['Plant / Operations Manager', 'pm'], ['Section / Dept. Head', 'sh', ''], ['Proposed By', 'by']];
   // Lolita plants: company code follows the plant (IBS → D3, the AmTopp plants → D1); still editable
-  const onPlant = (e) => { const v = e.target.value; setF((s) => ({ ...s, Plant: v, Company: v === 'IBS' ? 'D3' : v === 'Other' ? s.Company : 'D1' })); };
+  const onPlant = props.set ? props.set('Plant') : undefined;
   const setCls = (v) => setF((s) => ({ ...s, Classification: s.Classification === v ? '' : v, AccountCode: v === 'Major Maintenance' ? '656000' : s.AccountCode === '656000' ? '134000' : s.AccountCode }));
 
   return (
@@ -156,11 +154,10 @@ export function B1Sheet(props) {
                 <tr><td>Quality Off-Grade Reduced</td><td><div className="lf"><span>From</span>{inp('OffGradeFrom', { right: true, w: 60 })}<span>(%) To</span>{inp('OffGradeTo', { right: true, w: 60 })}<span>(%)</span></div></td><td>{inp('QualityRemark')}</td></tr>
                 <tr><td>Cost Savings</td><td><div className="lf">{inp('CostSavingsMonthly', { right: true })}<span>($/Month)</span></div></td><td>{inp('SavingsRemark')}</td></tr>
                 <tr><td>Others</td><td>{inp('OtherBenefits')}</td><td>{inp('OtherRemark')}</td></tr>
-                <tr><td>Operating Cost</td><td><div className="lf">{inp('OperatingCostYearly', { right: true })}<span>($/Year)</span></div></td><td className="small muted">Deducted from savings in payback</td></tr>
               </tbody>
             </table>
             <div className="pad lf" style={{ flexWrap: 'wrap', alignItems: 'center', whiteSpace: 'normal' }}>
-              <span>Attachment:</span>{!readOnly && <span className="small muted noprint">(recommendation report, quotes, drawings)</span>}
+              <span>Attachment:</span>
               {readOnly ? (props.attachments?.length ? props.attachments.map((x) => <a key={x.name} className="file-chip" href={x.webUrl} target="_blank" rel="noreferrer">{x.name}</a>) : <span className="muted small">None</span>) : <>
                 {files.map((x, i) => <span key={i} className="file-chip">{x.name}<button className="noprint" onClick={() => onRemoveFile(i)} title="Remove"><Icon name="x" size={11} /></button></span>)}
                 <label className="btn btn-ghost noprint" style={{ padding: '2px 6px', fontSize: 12 }}><Icon name="upload" size={13} />Add files<input type="file" multiple hidden onChange={(e) => { onAddFiles(Array.from(e.target.files || [])); e.target.value = ''; }} /></label>
@@ -275,102 +272,41 @@ export function B2Sheet(props) {
   );
 }
 
-// ---------- the page ----------
-export default function ProposalForm({ me, projects, editId, reload, flash }) {
-  // only the initiator's own draft / returned B-1 can be edited
-  const editing = editId ? projects.find((p) => String(p.itemId) === String(editId)) : null;
-  const [f, setF] = useState(() => (editing ? fromItem(editing) : { ...EMPTY, Plant: me.plant && PLANTS[me.plant] ? me.plant : EMPTY.Plant, Company: me.plant === 'IBS' ? 'D3' : EMPTY.Company }));
-  const [lines, setLines] = useState(() => (editing && parseLines(editing).length ? parseLines(editing).map((l) => ({ ...NEW_LINE, ...l })) : [NEW_LINE]));
-  const [files, setFiles] = useState([]);
-  const [tab, setTab] = useState('b1');
-  const [err, setErr] = useState({});
-  const [busy, setBusy] = useState(false);
-
-  const set = (k) => (e) => { const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value; setF((s) => ({ ...s, [k]: v })); setErr((x) => ({ ...x, [k]: '' })); };
-  const setLine = (i, k) => (e) => { const v = e.target.value; setLines((ls) => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l))); setErr((x) => ({ ...x, lines: '' })); };
-  // Number is re-derived until the proposal is submitted, so changing company / plant / type updates it
-  const keepNo = !!editing?.SubmittedOn;
-  const projectNo = keepNo ? editing.ProjectNo : f.Plant === 'Other' ? (f.ManualProjectNo || '').trim() : nextProjectNo(projects.filter((x) => x.itemId !== editing?.itemId), f.Company, plantCodeOf(f), f.ProjectType);
-  const totals = costTotals(f, lines);
-
-  const validate = () => {
-    const e = {};
-    if (!f.Title.trim()) e.Title = 'Project Name is required.';
-    if (f.Plant === 'Other' && !f.PlantOther.trim()) e.PlantOther = 'Enter the plant name.';
-    if (f.Plant === 'Other' && !projectNo) e.ManualProjectNo = 'Enter the project number assigned to your plant.';
-    if (projectNo && projects.some((x) => x.ProjectNo === projectNo && x.itemId !== editing?.itemId)) e.ManualProjectNo = `Project No. ${projectNo} is already used.`;
-    if (!f.CostCenter.trim()) e.CostCenter = 'Cost Center is required.';
-    if (f.Urgent && !f.ApprovalRequiredBy) e.ApprovalRequiredBy = 'Urgent projects need an “Approval Required by” date.';
-    if (!f.CurrentStatus.trim()) e.CurrentStatus = 'Describe the current problem and its root cause.';
-    if (!f.Objectives.trim()) e.Objectives = 'State the proposed improvement and its objectives.';
-    if (!f.Classification) e.Classification = 'Tick Capitalization or Major Maintenance.';
-    if (!f.TargetDate) e.TargetDate = 'Proposed Target Date is required.';
-    if (!lines.some((l) => lineTotal(l) > 0)) e.lines = 'B-2: add at least one cost line with a price.';
-    setErr(e);
-    return e;
-  };
-
-  const save = async (submit) => {
-    if (submit) { const e = validate(); if (Object.keys(e).length) { setTab(e.lines && Object.keys(e).length === 1 ? 'b2' : 'b1'); window.scrollTo?.(0, 0); return; } }
-    setBusy(true);
-    try {
-      const fields = {
-        ...Object.fromEntries(Object.entries(f).map(([k, v]) => [k, NUMERIC.includes(k) ? (v === '' ? null : num(v)) : DATES.includes(k) ? (v ? `${v}T00:00:00Z` : null) : v])),
-        ApprovalRequiredBy: f.Urgent && f.ApprovalRequiredBy ? `${f.ApprovalRequiredBy}T00:00:00Z` : null,
-        ProjectNo: projectNo, Budget: totals.grand, DepreciationYears: totals.life,
-        B2Lines: JSON.stringify(lines.filter((l) => l.desc || lineTotal(l) > 0)),
-        Step: 0,
-        OriginatorEmail: editing?.OriginatorEmail || me.email, OriginatorName: editing?.OriginatorName || me.name,
-      };
-      const item = editing ? (await updateItem(LISTS.projects, editing.itemId, fields), { itemId: editing.itemId }) : await createItem(LISTS.projects, fields);
-      for (const file of files) await uploadFile(projectNo, file);
-      if (submit) await submitToRoute({ ...editing, ...fields, itemId: item.itemId }, me);
-      flash(submit ? `${projectNo} submitted · Plant Manager notified, Safety & Environmental informed` : `${projectNo} saved as draft`);
-      await reload();
-      window.location.hash = `#/p/${item.itemId}`;
-    } catch (e) {
-      setErr({ save: e.message });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const sheet = {
-    f, set, setF, err, lines, setLine, projectNo, totals, preparer: editing?.OriginatorName || me.name,
-    sigs: {},
-    files, onAddFiles: (x) => setFiles((s) => [...s, ...x]), onRemoveFile: (i) => setFiles((s) => s.filter((_, j) => j !== i)),
-    onAddLine: () => setLines((ls) => [...ls, NEW_LINE]), onRemoveLine: (i) => setLines((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [NEW_LINE])),
-  };
-  const errs = Object.entries(err).filter(([, v]) => v);
-
+// ---------- MOC screening sheet (printable attachment) ----------
+export function MocSheet({ f, projectNo, moc = {} }) {
   return (
-    <div className="page wide">
-      <div className="page-head">
-        <div>
-          <div className="kicker">{editing ? (editing.ReturnReason ? 'Returned · revise and resubmit' : 'Draft') : 'New proposal'} · {projectNo}</div>
-          <h1 className="h-display">{f.Title || 'Improvement proposal'}</h1>
+    <div className="sheet">
+      <div className="sheet-att">MOC</div>
+      <h2 className="sheet-title">Management of Change Screening</h2>
+      <div className="b2-hdr">
+        <div className="col gap-4" style={{ flex: '1 1 340px' }}>
+          <div className="lf"><span className="lbl">Project No.:</span><span className="sv tnum">{projectNo}</span></div>
+          <div className="lf"><span className="lbl">Project Name:</span><span className="sv">{f.Title}</span></div>
         </div>
-        <div className="row gap-8 wrap">
-          <button className="btn btn-ghost" onClick={() => window.print()}>Print</button>
-          <button className="btn btn-secondary" onClick={() => save(false)} disabled={busy}>Save draft</button>
-          <button className="btn btn-primary" onClick={() => save(true)} disabled={busy}>{busy ? 'Saving…' : 'Submit to Plant Manager'}</button>
+        <div className="col gap-4" style={{ flex: '0 0 240px' }}>
+          <div className="lf"><span className="lbl">Plant:</span><span className="sv">{plantNameOf(f)}</span></div>
+          <div className="lf"><span className="lbl">Flagged:</span><span className="sv">{mocSummary(moc)}</span></div>
         </div>
       </div>
-
-      {editing?.ReturnReason && <div className="notice"><Icon name="alert" color="var(--color-accent-700)" /><span>Returned — {editing.ReturnReason}</span></div>}
-      {!!errs.length && (
-        <div className="notice"><Icon name="alert" color="var(--color-accent-700)" />
-          <div className="col gap-4"><span>Please complete the highlighted fields:</span>
-            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>{errs.map(([k, v]) => <li key={k}>{v}</li>)}</ul></div>
-        </div>
-      )}
-
-      <div className="tabs">
-        <button className={tab === 'b1' ? 'on' : ''} onClick={() => setTab('b1')}>B-1 · Improvement Proposal</button>
-        <button className={tab === 'b2' ? 'on' : ''} onClick={() => setTab('b2')}>B-2 · Cost Estimation <span className="tnum muted">({fmt(totals.b2)})</span></button>
-      </div>
-      <div className={`sheet-wrap ${tab === 'b1' ? '' : 'screen-hide'}`}><B1Sheet {...sheet} /></div>
-      <div className={`sheet-wrap ${tab === 'b2' ? '' : 'screen-hide'}`}><B2Sheet {...sheet} /></div>
+      <table className="sheet-t grid">
+        <colgroup><col style={{ width: 110 }} /><col /><col style={{ width: 80 }} /><col style={{ width: '38%' }} /></colgroup>
+        <thead><tr><th>Team</th><th>Question</th><th>Answer</th><th>Details</th></tr></thead>
+        <tbody>
+          {MOC_QUESTIONS.map((q) => {
+            const a = moc[q.id] || {};
+            const flag = a.a === 'Yes' || a.a === 'Not sure';
+            return (
+              <tr key={q.id} className={flag ? 'moc-flag' : ''}>
+                <td className="c" style={{ fontSize: 12 }}>{q.team}</td>
+                <td style={{ padding: '5px 8px', fontSize: 12 }}>{q.q}</td>
+                <td className="c" style={{ fontSize: 12, fontWeight: flag ? 600 : 400 }}>{a.a || '—'}</td>
+                <td style={{ padding: '5px 8px', fontSize: 12, whiteSpace: 'pre-wrap' }}>{a.d || ''}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <div className="sheet-foot"><span>Answered by the initiator · reviewed by Safety and Environmental</span><span>MOC</span></div>
     </div>
   );
 }

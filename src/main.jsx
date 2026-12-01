@@ -5,6 +5,9 @@ import { EventType } from '@azure/msal-browser';
 import { msal } from './authConfig';
 import App from './App';
 import { DEV } from './graph';
+
+// Light / night theme — saved per browser; first visit follows the OS setting
+document.documentElement.dataset.theme = localStorage.getItem('b1-theme') || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 import './styles.css';
 import './app.css';
 

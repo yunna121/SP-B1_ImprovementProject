@@ -47,7 +47,7 @@ Ensure-List $P
   # classification & schedule
   @('AccountCode','Text'), @('TargetDate','DateTime'), @('ExecutingDept','Text'), @('ExecCostCenter','Text'), @('Remark','Note'),
   # B-2
-  @('B2Subject','Text'), @('B2Lines','Note'),
+  @('B2Subject','Text'), @('B2Lines','Note'), @('MocScreen','Note'), @('ReplacesEquipment','Boolean'), @('ManualProjectNo','Text'),
   # route / MOC review
   @('Step','Number'), @('SubmittedOn','DateTime'), @('WaitingSince','DateTime'), @('ApprovedOn','DateTime'), @('ReturnReason','Note'),
   @('SafetyStatus','Text'), @('SafetyComment','Note'), @('SafetyBy','Text'), @('SafetyAt','DateTime'),
