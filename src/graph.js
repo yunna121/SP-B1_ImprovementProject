@@ -7,6 +7,8 @@ const env = import.meta.env;
 
 // ---------- Test mode: VITE_AUTH_MODE=dev → no Microsoft sign-in, data kept in this browser ----------
 export const DEV = env.VITE_AUTH_MODE === 'dev';
+// Data in this browser instead of SharePoint: always in demo mode, or with VITE_DATA_MODE=local (real sign-in, no SharePoint yet)
+export const LOCAL_DATA = DEV || env.VITE_DATA_MODE === 'local';
 export const DEV_USER = { name: env.VITE_DEV_USER_NAME || 'Test User', username: env.VITE_DEV_USER_EMAIL || 'test.user@local' };
 const DB_KEY = 'b1-dev-db';
 const db = () => JSON.parse(localStorage.getItem(DB_KEY) || '{"seq":1,"lists":{},"files":{}}');
@@ -75,7 +77,7 @@ export async function site() {
 const L = (name) => encodeURIComponent(name);
 
 export async function listItems(list) {
-  if (DEV) return local.listItems(list);
+  if (LOCAL_DATA) return local.listItems(list);
   const id = await site();
   let url = `/sites/${id}/lists/${L(list)}/items?expand=fields&$top=999`;
   const out = [];
@@ -88,14 +90,14 @@ export async function listItems(list) {
 }
 
 export async function createItem(list, fields) {
-  if (DEV) return local.createItem(list, fields);
+  if (LOCAL_DATA) return local.createItem(list, fields);
   const id = await site();
   const r = await gfetch(`/sites/${id}/lists/${L(list)}/items`, { method: 'POST', body: { fields } });
   return { ...r.fields, itemId: r.id };
 }
 
 export async function updateItem(list, itemId, fields) {
-  if (DEV) return local.updateItem(list, itemId, fields);
+  if (LOCAL_DATA) return local.updateItem(list, itemId, fields);
   const id = await site();
   return gfetch(`/sites/${id}/lists/${L(list)}/items/${itemId}/fields`, { method: 'PATCH', body: fields });
 }
@@ -111,7 +113,7 @@ async function drive() {
 const pathOf = (folder, name) => `${encodeURIComponent(folder)}/${encodeURIComponent(name)}`;
 
 export async function uploadFile(folder, file) {
-  if (DEV) return local.uploadFile(folder, file);
+  if (LOCAL_DATA) return local.uploadFile(folder, file);
   const d = await drive();
   if (file.size <= 4 * 1024 * 1024) {
     return gfetch(`/drives/${d}/root:/${pathOf(folder, file.name)}:/content`, {
@@ -138,7 +140,7 @@ export async function uploadFile(folder, file) {
 }
 
 export async function listFiles(folder) {
-  if (DEV) return local.listFiles(folder);
+  if (LOCAL_DATA) return local.listFiles(folder);
   const d = await drive();
   try {
     const r = await gfetch(`/drives/${d}/root:/${encodeURIComponent(folder)}:/children?$select=name,webUrl,lastModifiedDateTime,lastModifiedBy,size`);
@@ -149,7 +151,7 @@ export async function listFiles(folder) {
 }
 
 export async function folderUrl(folder) {
-  if (DEV) return null;
+  if (LOCAL_DATA) return null;
   const d = await drive();
   try {
     const r = await gfetch(`/drives/${d}/root:/${encodeURIComponent(folder)}?$select=webUrl`);

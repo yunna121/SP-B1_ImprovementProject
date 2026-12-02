@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useMsal } from '@azure/msal-react';
 import { scopes } from './authConfig';
-import { DEV, LISTS, isDevDbEmpty, listItems, resetDevData } from './graph';
+import { DEV, LOCAL_DATA, LISTS, isDevDbEmpty, listItems, resetDevData } from './graph';
 import { DEMO_PERSONAS, ROLES, personaFromAccount, visibleProjects, withMeta } from './personas';
 import { markRead, needsMe, notificationsFor } from './workflow';
 import { seedDemo } from './seed';
@@ -32,13 +32,30 @@ export default function App() {
     setLoginError(null);
     try {
       if (!import.meta.env.VITE_CLIENT_ID || /^0{8}-/.test(import.meta.env.VITE_CLIENT_ID)) throw new Error('VITE_CLIENT_ID is not set. Fill in .env.local and restart npm run dev.');
+      sessionStorage.setItem('b1-after-login', '#/new');
       await instance.loginRedirect({ scopes });
     } catch (e) {
       console.error(e);
       setLoginError(`${e.errorCode || e.name || 'Error'}: ${e.errorMessage || e.message}`);
     }
   };
+  // Single sign-on: someone arriving from SharePoint is already signed in to Microsoft 365,
+  // so sign them in automatically — first silently, otherwise a quick redirect that comes straight back.
+  // Auto sign-in is off by default so the sign-in page shows first. Set VITE_AUTO_SIGNIN=true to skip it (e.g. links from SharePoint).
+  const [auto, setAuto] = useState(() => !DEV && import.meta.env.VITE_AUTO_SIGNIN === 'true' && !loginError && sessionStorage.getItem('b1-auto') !== 'tried');
+  useEffect(() => {
+    if (DEV || account || !auto || inProgress !== 'none') return;
+    sessionStorage.setItem('b1-auto', 'tried');
+    sessionStorage.setItem('b1-after-login', '#/new');
+    const hint = new URLSearchParams(window.location.search).get('login_hint') || undefined;
+    instance.ssoSilent({ scopes, loginHint: hint })
+      .then((r) => { instance.setActiveAccount(r.account); sessionStorage.removeItem('b1-auto'); })
+      .catch(() => instance.loginRedirect({ scopes, loginHint: hint }).catch((e) => { setLoginError(`${e.errorCode || 'Error'}: ${e.errorMessage || e.message}`); setAuto(false); }));
+  }, [account, auto, inProgress, instance]);
+  useEffect(() => { if (account) sessionStorage.removeItem('b1-auto'); }, [account]);
+
   if (DEV) return <Portal />;
+  if (!account && auto && !loginError) return <div className="center muted" style={{ fontSize: 14 }}>Signing you in with Microsoft…</div>;
   if (!account) return <Login busy={inProgress !== 'none'} error={loginError} onSignIn={signIn} />;
   return <Portal account={account} />;
 }
@@ -55,11 +72,16 @@ function Portal({ account }) {
   const [theme, setTheme] = useState(() => document.documentElement.dataset.theme || 'light');
   const toggleTheme = () => { const t = theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.setItem('b1-theme', t); setTheme(t); };
   const route = useHashRoute();
+  // Right after signing in, open the B-1 form
+  useEffect(() => {
+    const go = sessionStorage.getItem('b1-after-login');
+    if (go) { sessionStorage.removeItem('b1-after-login'); window.location.hash = go; }
+  }, []);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      if (DEV && isDevDbEmpty()) await seedDemo();
+      if (LOCAL_DATA && isDevDbEmpty()) await seedDemo();
       const [projects, approvals, notifications] = await Promise.all([listItems(LISTS.projects), listItems(LISTS.approvals), listItems(LISTS.notifications)]);
       setData({ projects, approvals, notifications });
       setError(null);
@@ -105,7 +127,7 @@ function Portal({ account }) {
           ))}
         </nav>
         <div className="side-foot">
-          <div className="row gap-8"><span className="dot" />{DEV ? 'Demo mode' : 'SharePoint connected'}</div>
+          <div className="row gap-8"><span className="dot" />{DEV ? 'Demo mode' : LOCAL_DATA ? 'Signed in · test data' : 'SharePoint connected'}</div>
           <div style={{ fontSize: 11 }}>{me.roleLabel} · {me.scopeLabel}</div>
         </div>
       </aside>
@@ -164,7 +186,8 @@ function Portal({ account }) {
         <div className="menu">
           <div className="row gap-12"><span className="avatar lg">{me.initials}</span><span className="col"><span className="h-name">{me.name}</span><span className="muted" style={{ fontSize: 12 }}>{me.email}</span></span></div>
           <div className="col gap-4 rule-top"><div className="label-caps">Role</div><div style={{ fontSize: 13 }}>{me.roleLabel} · sees {me.plant ? `${me.plant} projects only` : 'all plants'}</div></div>
-          {DEV && <button className="btn btn-secondary" style={{ width: '100%' }} onClick={() => { if (confirm('Reset to the original demo projects?')) { resetDevData(); setMenu(null); reload(); } }}>Reset demo data</button>}
+          {!DEV && <div className="col gap-4"><div className="label-caps">Signed in with Microsoft</div><div style={{ fontSize: 13 }}>{LOCAL_DATA ? 'Data: test data in this browser (SharePoint not connected yet)' : 'Data: SharePoint'}</div></div>}
+          {LOCAL_DATA && <button className="btn btn-secondary" style={{ width: '100%' }} onClick={() => { if (confirm('Reset to the original demo projects?')) { resetDevData(); setMenu(null); reload(); } }}>Reset demo data</button>}
           <button className="btn btn-secondary" style={{ width: '100%' }} onClick={signOut}><Icon name="logout" size={15} />Sign out</button>
         </div>
       )}
